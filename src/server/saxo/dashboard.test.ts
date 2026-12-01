@@ -76,6 +76,72 @@ describe('toDashboard', () => {
       expect(collateral).toEqual([{ symbol: 'XNAS:xswx', description: 'Xtrackers NASDAQ 100', marketValue: 5549.25, collateralValue: 5284.55 }])
    })
 
+   describe('with balances per account', () => {
+      const clientBalance: SaxoBalance = {
+         TotalValue: 10000,
+         CashBalance: -1000,
+         MarginAndCollateralUtilizationPct: 20,
+         MarginUtilizationPct: 20,
+         CollateralCreditValue: { Line: 5000, UtilizationPct: 20 },
+         MarginAvailableForTrading: 4000,
+         CollateralAvailable: 4000,
+         InitialMargin: { MarginAvailable: 4000 },
+         MarginCollateralNotAvailableDetail: { InstrumentCollateralDetails: [{ Symbol: 'ETF:xswx', MarketValue: 10000, MaintenanceCollateral: 5000 }] },
+      }
+      const accountBalance: SaxoBalance = {
+         Currency: 'CHF',
+         TotalValue: 10000,
+         CashBalance: -1000,
+         CashAvailableForTrading: 7100,
+         MarginAndCollateralUtilizationPct: 11.11,
+         MarginUtilizationPct: 11.11,
+         CollateralCreditValue: { Line: 9000, UtilizationPct: 11.11 },
+         MarginAvailableForTrading: 8000,
+         CollateralAvailable: 8000,
+         InitialMargin: { MarginAvailable: 7100 },
+         MarginCollateralNotAvailableDetail: { InstrumentCollateralDetails: [{ Symbol: 'ETF:xswx', MarketValue: 10000, MaintenanceCollateral: 9000 }] },
+      }
+
+      function withAccounts(...balances: SaxoBalance[]) {
+         return {
+            ...snapshot(clientBalance),
+            accounts: balances.map((balance, index) => ({ account: { AccountKey: `account-${index}` }, balance })),
+         }
+      }
+
+      it('takes the margin from the balance of a single account', () => {
+         // When
+         const { balance, margin, collateral } = toDashboard(withAccounts(accountBalance), new Date(0))
+
+         // Then
+         expect(margin).toMatchObject({
+            marginAndLoanUtilizationPct: 11.11,
+            marginUtilizationPct: 11.11,
+            collateralUtilizationPct: 11.11,
+            collateralCreditLine: 9000,
+            marginAvailableForTrading: 8000,
+            collateralAvailable: 8000,
+            initialMarginAvailable: 7100,
+         })
+         expect(collateral).toMatchObject([{ symbol: 'ETF:xswx', collateralValue: 9000 }])
+         expect(balance).toMatchObject({ totalValue: 10000, cash: -1000, cashAvailableForTrading: 7100 })
+      })
+
+      it.each([
+         ['no account', []],
+         ['several accounts', [accountBalance, accountBalance]],
+         ['a single account in another currency', [{ ...accountBalance, Currency: 'EUR' }]],
+      ])('takes the margin from the client balance with %s', (_, balances) => {
+         // When
+         const { balance, margin, collateral } = toDashboard(withAccounts(...balances), new Date(0))
+
+         // Then
+         expect(margin).toMatchObject({ marginAndLoanUtilizationPct: 20, collateralCreditLine: 5000, initialMarginAvailable: 4000 })
+         expect(collateral).toMatchObject([{ collateralValue: 5000 }])
+         expect(balance.cashAvailableForTrading).toBeNull()
+      })
+   })
+
    it('rebuilds the price and market value Saxo leaves out without a price feed', () => {
       // Given
       const data = snapshot({})

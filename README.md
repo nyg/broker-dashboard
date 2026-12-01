@@ -9,6 +9,8 @@ A dashboard for a Saxo Bank account and a DEGIRO account, each with a gauge that
 
 The gauge shows Saxo's "margin and loan utilisation" (`MarginAndCollateralUtilizationPct`, or the higher of margin and collateral utilisation when Saxo does not return it).
 
+With a single account in the client's currency, the margin comes from that account's balance, where Saxo applies the margin lending collateral rates, as SaxoTraderGO does. Otherwise it comes from the client balance, which counts less collateral for an account with margin lending. Saxo has not confirmed which of the two decides a margin call.
+
 | Utilisation | Shown as | Meaning |
 |---|---|---|
 | below 50% | Safe | |
