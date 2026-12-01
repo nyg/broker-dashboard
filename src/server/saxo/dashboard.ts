@@ -115,12 +115,20 @@ function unrealizedPct(positions: SaxoNetPosition[]) {
    return cost ? 100 * sum(valued.map(item => item.profitLoss)) / cost : null
 }
 
+// Saxo applies the margin lending collateral rates to the account balance only: /balances/me counts
+// less collateral than SaxoTraderGO shows.
+function marginBalance({ balance, accounts }: SaxoSnapshot) {
+   const [single, ...others] = accounts
+   return single && !others.length && single.balance.Currency === balance.Currency ? single.balance : balance
+}
+
 export function toDashboard(snapshot: SaxoSnapshot, fetchedAt: Date): Dashboard {
    const { balance, performance, keyFigures, marginOverview } = snapshot
    const positionsBasePnl = snapshot.positions.map(position => number(position.NetPositionView?.ProfitLossOnTradeInBaseCurrency))
    const knownBasePnl = positionsBasePnl.filter(value => value !== null)
-   const marginUtilizationPct = number(balance.MarginUtilizationPct)
-   const collateralUtilizationPct = number(balance.CollateralCreditValue?.UtilizationPct)
+   const marginSource = marginBalance(snapshot)
+   const marginUtilizationPct = number(marginSource.MarginUtilizationPct)
+   const collateralUtilizationPct = number(marginSource.CollateralCreditValue?.UtilizationPct)
 
    return {
       fetchedAt: fetchedAt.toISOString(),
@@ -134,27 +142,27 @@ export function toDashboard(snapshot: SaxoSnapshot, fetchedAt: Date): Dashboard 
          totalValue: number(balance.TotalValue),
          cash: number(balance.CashBalance),
          transactionsNotBooked: number(balance.TransactionsNotBooked),
-         cashAvailableForTrading: number(balance.CashAvailableForTrading),
+         cashAvailableForTrading: number(marginSource.CashAvailableForTrading),
          positionsValue: number(balance.NonMarginPositionsValue),
          costToClosePositions: number(balance.CostToClosePositions),
       },
       margin: {
          marginAndLoanUtilizationPct: marginAndLoanUtilization(
-            number(balance.MarginAndCollateralUtilizationPct), marginUtilizationPct, collateralUtilizationPct),
+            number(marginSource.MarginAndCollateralUtilizationPct), marginUtilizationPct, collateralUtilizationPct),
          marginUtilizationPct,
          collateralUtilizationPct,
-         collateralLoan: number(balance.CollateralLoan),
-         collateralCreditLine: number(balance.CollateralCreditValue?.Line),
-         marginAvailableForTrading: number(balance.MarginAvailableForTrading),
-         marginUsedByCurrentPositions: number(balance.MarginUsedByCurrentPositions),
-         marginNetExposure: number(balance.MarginNetExposure),
-         marginExposureCoveragePct: number(balance.MarginExposureCoveragePct),
-         netEquityForMargin: number(balance.NetEquityForMargin),
-         collateralAvailable: number(balance.CollateralAvailable),
-         initialMarginAvailable: number(balance.InitialMargin?.MarginAvailable),
-         unrealizedMarginProfitLoss: number(balance.UnrealizedMarginProfitLoss),
+         collateralLoan: number(marginSource.CollateralLoan),
+         collateralCreditLine: number(marginSource.CollateralCreditValue?.Line),
+         marginAvailableForTrading: number(marginSource.MarginAvailableForTrading),
+         marginUsedByCurrentPositions: number(marginSource.MarginUsedByCurrentPositions),
+         marginNetExposure: number(marginSource.MarginNetExposure),
+         marginExposureCoveragePct: number(marginSource.MarginExposureCoveragePct),
+         netEquityForMargin: number(marginSource.NetEquityForMargin),
+         collateralAvailable: number(marginSource.CollateralAvailable),
+         initialMarginAvailable: number(marginSource.InitialMargin?.MarginAvailable),
+         unrealizedMarginProfitLoss: number(marginSource.UnrealizedMarginProfitLoss),
       },
-      collateral: (balance.MarginCollateralNotAvailableDetail?.InstrumentCollateralDetails ?? []).map(detail => ({
+      collateral: (marginSource.MarginCollateralNotAvailableDetail?.InstrumentCollateralDetails ?? []).map(detail => ({
          symbol: detail.Symbol ?? '',
          description: detail.Description ?? '',
          marketValue: number(detail.MarketValue),
