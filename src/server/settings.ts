@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 
 export interface Settings {
    appKey: string
@@ -21,19 +21,29 @@ const DEFAULTS = {
    HOST: '127.0.0.1',
    PORT: '8766',
    ALLOWED_HOSTS: 'localhost,127.0.0.1',
-   TOKEN_FILE: '~/.broker-dashboard/saxo-tokens.json',
    ORDERS_ENABLED: 'false',
-   DEGIRO_FOLDER: '~/.broker-dashboard/degiro',
 }
 
 type Name = keyof typeof DEFAULTS | 'SAXO_APP_KEY'
+
+const APP_FOLDER = 'broker-dashboard'
 
 function expandHome(path: string) {
    return resolve(path.replace(/^~(?=$|\/)/, homedir()))
 }
 
+// The XDG Base Directory spec says to ignore a relative path in these variables.
+function xdgHome(env: NodeJS.ProcessEnv, name: 'XDG_DATA_HOME' | 'XDG_STATE_HOME', fallback: string) {
+   const path = env[name]?.trim()
+   return path && isAbsolute(path) ? path : join(homedir(), fallback)
+}
+
 export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
    const value = (name: Name) => env[name]?.trim() || (name === 'SAXO_APP_KEY' ? '' : DEFAULTS[name])
+   const path = (name: 'TOKEN_FILE' | 'DEGIRO_FOLDER', fallback: string) => {
+      const configured = env[name]?.trim()
+      return configured ? expandHome(configured) : fallback
+   }
    const appKey = value('SAXO_APP_KEY')
    if (!appKey) {
       throw new Error('SAXO_APP_KEY is not set')
@@ -46,8 +56,8 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
       host: value('HOST'),
       port: Number(value('PORT')),
       allowedHosts: value('ALLOWED_HOSTS').split(',').map(host => host.trim().toLowerCase()).filter(Boolean),
-      tokenFile: expandHome(value('TOKEN_FILE')),
+      tokenFile: path('TOKEN_FILE', join(xdgHome(env, 'XDG_STATE_HOME', '.local/state'), APP_FOLDER, 'saxo-tokens.json')),
       ordersEnabled: value('ORDERS_ENABLED') === 'true',
-      degiroFolder: expandHome(value('DEGIRO_FOLDER')),
+      degiroFolder: path('DEGIRO_FOLDER', join(xdgHome(env, 'XDG_DATA_HOME', '.local/share'), APP_FOLDER, 'degiro')),
    }
 }

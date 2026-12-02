@@ -5,15 +5,17 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=%h/.local/opt/broker-dashboard
-EnvironmentFile=%h/.config/broker-dashboard/env
-ExecStart=%h/.local/opt/broker-dashboard/deploy/start
+# The user manager has no XDG variables and a minimal PATH, so the service gets those of the shell that installed it.
+Environment="PATH=@PATH@" "XDG_CONFIG_HOME=@CONFIG_HOME@" "XDG_DATA_HOME=@DATA_HOME@" "XDG_STATE_HOME=@STATE_HOME@"
+WorkingDirectory=@CHECKOUT@
+EnvironmentFile=@CONFIG_HOME@/broker-dashboard/env
+ExecStart=/usr/bin/env node src/server/index.ts
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=%h/.broker-dashboard
+ReadWritePaths=@STATE_HOME@/broker-dashboard @DATA_HOME@/broker-dashboard
 PrivateTmp=true
 
 [Install]
