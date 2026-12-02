@@ -1,4 +1,4 @@
-.PHONY: install build install-service uninstall-service start stop restart status logs
+.PHONY: check-env install build install-service uninstall-service start stop restart status logs
 
 SERVICE := broker-dashboard
 CONFIG_HOME := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)
@@ -9,14 +9,16 @@ ENV_FILE := $(CONFIG_HOME)/$(SERVICE)/env
 # A % in a unit file starts a systemd specifier.
 UNIT_PATH := $(subst %,%%,$(PATH))
 
+check-env:
+	@test -f $(ENV_FILE) || { echo "Create $(ENV_FILE) first, from .env.example"; exit 1; }
+
 install:
 	pnpm install --frozen-lockfile
 
 build: install
 	pnpm build
 
-install-service: build
-	@test -f $(ENV_FILE) || { echo "Create $(ENV_FILE) first, from .env.example"; exit 1; }
+install-service: check-env build
 	mkdir -p $(UNIT_DIR)
 	mkdir -p -m 700 $(STATE_HOME)/$(SERVICE) $(DATA_HOME)/$(SERVICE)
 	sed -e 's|@CHECKOUT@|$(CURDIR)|g' -e 's|@PATH@|$(UNIT_PATH)|g' \
