@@ -81,28 +81,33 @@ Open http://localhost:5173 and log in to Saxo, or upload a DEGIRO `Account.csv` 
 
 ## Running it on a server
 
-The server runs the TypeScript sources directly, so it needs Node.js 24 or later. It serves the built page from `dist/`.
+The server runs the TypeScript sources directly, so it needs Node.js 24 or later and pnpm. It serves the built page from `dist/`.
 
 ```bash
 git clone https://github.com/nyg/broker-dashboard.git ~/.local/opt/broker-dashboard
 cd ~/.local/opt/broker-dashboard
-pnpm install
-pnpm build
-mkdir -m 700 ~/.broker-dashboard ~/.config/broker-dashboard
-cp .env.example ~/.config/broker-dashboard/env
-chmod 600 ~/.config/broker-dashboard/env
+mkdir -p -m 700 "${XDG_CONFIG_HOME:-$HOME/.config}/broker-dashboard"
+cp .env.example "${XDG_CONFIG_HOME:-$HOME/.config}/broker-dashboard/env"
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/broker-dashboard/env"
 ```
 
-In `~/.config/broker-dashboard/env`, set `SAXO_APP_KEY`, `HOST=0.0.0.0` and the addresses you open the dashboard on in `ALLOWED_HOSTS`. Then install the systemd user service:
+In that `env` file, set `SAXO_APP_KEY`, `HOST=0.0.0.0` and the addresses you open the dashboard on in `ALLOWED_HOSTS`. Then, from a login shell, so that Node.js and pnpm are on the `PATH`:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/broker-dashboard.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now broker-dashboard
+make install-service
 ```
 
-`deploy/start` finds Node.js through nvm; change it if Node.js is installed another way. Run `loginctl enable-linger` once so the service keeps running when you are logged out.
+This installs the dependencies, builds the page, and installs and starts a systemd user service. The dashboard then starts at boot, without a login (the target enables lingering for your user), and restarts if it crashes. The service gets the `PATH` and XDG directories of the shell that ran `make install-service`, since the systemd user manager sets neither. It can write only to its folders in `$XDG_STATE_HOME` and `$XDG_DATA_HOME`, so keep `TOKEN_FILE` and `DEGIRO_FOLDER` at their defaults.
+
+`make status`, `make logs`, `make restart` and `make stop` manage it, and `make uninstall-service` removes it. To update, `git pull`, then `make install-service` again. Do the same after changing the Node.js version, since the service runs the `node` that was on the `PATH`.
+
+Earlier versions kept the Saxo login and the DEGIRO files in `~/.broker-dashboard`. Move them to their new folders, and remove `TOKEN_FILE` and `DEGIRO_FOLDER` from the `env` file if they point there:
+
+```bash
+mkdir -p -m 700 "${XDG_STATE_HOME:-$HOME/.local/state}/broker-dashboard" "${XDG_DATA_HOME:-$HOME/.local/share}/broker-dashboard"
+mv ~/.broker-dashboard/saxo-tokens.json "${XDG_STATE_HOME:-$HOME/.local/state}/broker-dashboard/"
+mv ~/.broker-dashboard/degiro "${XDG_DATA_HOME:-$HOME/.local/share}/broker-dashboard/"
+```
 
 ### Port 80
 
@@ -133,9 +138,9 @@ Then run `sudo nft -f /etc/nftables.conf`.
 | `HOST` | `127.0.0.1` | Address the server listens on |
 | `PORT` | `8766` | |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Host names the server answers to, which blocks DNS rebinding |
-| `TOKEN_FILE` | `~/.broker-dashboard/saxo-tokens.json` | Saved Saxo login, readable only by its owner |
+| `TOKEN_FILE` | `$XDG_STATE_HOME/broker-dashboard/saxo-tokens.json` | Saved Saxo login, readable only by its owner |
 | `ORDERS_ENABLED` | `false` | `true` lets the Ladder orders tab precheck and place orders |
-| `DEGIRO_FOLDER` | `~/.broker-dashboard/degiro` | Uploaded DEGIRO statement and credit settings, readable only by their owner |
+| `DEGIRO_FOLDER` | `$XDG_DATA_HOME/broker-dashboard/degiro` | Uploaded DEGIRO statement and credit settings, readable only by their owner |
 
 ## Security
 
