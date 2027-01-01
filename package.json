@@ -22,8 +22,8 @@
     "libdegiro": "1.1.0"
   },
   "devDependencies": {
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/geist": "6.0.1",
+    "@fontsource-variable/geist-mono": "6.0.1",
     "@nyg/eslint-config": "github:nyg/eslint-config#v1.1.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/big.js": "7.0.0",
