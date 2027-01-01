@@ -25,6 +25,19 @@ export function defaultCreditPct({ profile, customCreditPct }: Pick<DegiroSettin
    return profile === 'custom' ? customCreditPct : PROFILE_CREDIT_PCT[profile]
 }
 
+// An amount as DEGIRO shows it in any language: CHF 1.234,56, CHF 1,234.56 or 1'234.56.
+// A separator before three digits groups thousands, so 1.234 is 1234.
+const AMOUNT = /^(?:[A-Z]{3}|€)?\s*(\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:['’\s]\d{3})+)(?:[.,](\d{1,2}))?$/
+
+export function parseAmount(text: string) {
+   const match = AMOUNT.exec(text.trim())
+   return match ? Number(`${match[1]?.replace(/\D/g, '')}.${match[2] ?? '0'}`) : null
+}
+
+export function portfolioRiskPct(portfolioRisk: number | null, portfolioValue: number | null) {
+   return portfolioRisk === null || !portfolioValue ? null : Math.round(10_000 * portfolioRisk / portfolioValue) / 100
+}
+
 export interface DegiroPosition {
    isin: string
    product: string
