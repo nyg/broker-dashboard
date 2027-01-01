@@ -1,5 +1,5 @@
 import { UploadIcon } from 'lucide-react'
-import { type ChangeEvent, useRef, useState } from 'react'
+import { type ChangeEvent, useId, useRef, useState } from 'react'
 
 import { type GaugeLevels, MarginGauge } from '@/components/margin-gauge'
 import { type Column, TableCard } from '@/components/table-card'
@@ -20,6 +20,8 @@ import {
    type DegiroDashboard,
    type DegiroPosition,
    type DegiroProfile,
+   parseAmount,
+   portfolioRiskPct,
    PROFILE_CREDIT_PCT,
 } from '../../../shared/degiro.ts'
 import { CLOSE_OUT_PCT, MARGIN_CALL_PCT, WATCH_PCT } from '../../../shared/margin.ts'
@@ -106,12 +108,11 @@ interface PercentInputProps {
    label: string
    value: number | null
    placeholder?: string
-   max?: number
    onSave: (value: number | null) => Promise<void>
    className?: string
 }
 
-function PercentInput({ id, label, value, placeholder = '–', max = 100, onSave, className }: PercentInputProps) {
+function PercentInput({ id, label, value, placeholder = '–', onSave, className }: PercentInputProps) {
    const [error, setError] = useState<string | null>(null)
 
    async function save(text: string) {
@@ -133,7 +134,7 @@ function PercentInput({ id, label, value, placeholder = '–', max = 100, onSave
          type="number"
          inputMode="decimal"
          min={0}
-         max={max}
+         max={100}
          step="any"
          defaultValue={value ?? ''}
          placeholder={placeholder}
@@ -148,6 +149,104 @@ function PercentInput({ id, label, value, placeholder = '–', max = 100, onSave
             }
          }}
       />
+   )
+}
+
+interface AmountInputProps {
+   label: string
+   text: string
+   onChange: (text: string) => void
+   onCommit: (text: string) => void
+}
+
+function AmountInput({ label, text, onChange, onCommit }: AmountInputProps) {
+   const id = useId()
+   const [checked, setChecked] = useState(false)
+   const invalid = checked && text.trim() !== '' && parseAmount(text) === null
+
+   function change(event: ChangeEvent<HTMLInputElement>) {
+      const next = event.currentTarget.value
+      const pasted = (event.nativeEvent as InputEvent).inputType === 'insertFromPaste'
+      onChange(next)
+      setChecked(pasted)
+      if (pasted) {
+         onCommit(next)
+      }
+   }
+
+   return (
+      <div className="grid content-start gap-1.5">
+         <Label htmlFor={id}>{label}</Label>
+         <Input
+            id={id}
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            placeholder="CHF 1.234,56"
+            aria-invalid={invalid}
+            aria-describedby={invalid ? `${id}-error` : undefined}
+            onChange={change}
+            onBlur={event => {
+               setChecked(true)
+               onCommit(event.currentTarget.value)
+            }}
+            onKeyDown={event => {
+               if (event.key === 'Enter') {
+                  event.currentTarget.blur()
+               }
+            }}
+         />
+         {invalid && <p id={`${id}-error`} className="text-sm text-destructive">Not an amount</p>}
+      </div>
+   )
+}
+
+function PortfolioRiskFields({ value, onSave }: { value: number | null, onSave: (pct: number | null) => Promise<void> }) {
+   const [portfolioValue, setPortfolioValue] = useState('')
+   const [portfolioRisk, setPortfolioRisk] = useState('')
+
+   function commit(valueText: string, riskText: string) {
+      const pct = portfolioRiskPct(parseAmount(riskText), parseAmount(valueText))
+      if (pct !== null && pct !== value) {
+         void onSave(pct).catch(() => {})
+      }
+   }
+
+   function remove() {
+      setPortfolioValue('')
+      setPortfolioRisk('')
+      void onSave(null).catch(() => {})
+   }
+
+   return (
+      <fieldset className="grid gap-3">
+         <legend className="mb-1.5 text-sm font-medium">Portfolio risk</legend>
+         <p className="text-sm text-muted-foreground">
+            On DEGIRO, open Available to trade and paste these two amounts from Margin statement.
+         </p>
+         <div className="grid grid-cols-2 gap-3">
+            <AmountInput
+               label="Value of portfolio"
+               text={portfolioValue}
+               onChange={setPortfolioValue}
+               onCommit={text => commit(text, portfolioRisk)}
+            />
+            <AmountInput
+               label="Portfolio Risk"
+               text={portfolioRisk}
+               onChange={setPortfolioRisk}
+               onCommit={text => commit(portfolioValue, text)}
+            />
+         </div>
+         {value === null
+            ? <p className="text-sm text-muted-foreground">Not set: the gauge shows the credit test alone.</p>
+            : (
+               <div className="flex items-center justify-between gap-2 text-sm">
+                  <span>In use: {percent(value, 2)} of the portfolio&apos;s value</span>
+                  <Button variant="ghost" size="sm" onClick={remove}>Remove</Button>
+               </div>
+            )}
+      </fieldset>
    )
 }
 
@@ -170,7 +269,7 @@ function SettingsCard({ dashboard, onSaved }: { dashboard: DegiroDashboard, onSa
          <CardHeader>
             <CardTitle>Margin settings</CardTitle>
             <CardDescription>
-               Copy them from DEGIRO&apos;s Available to trade: the profile sets the Collateral value, and the portfolio risk is Portfolio Risk divided by Value of portfolio.
+               Your DEGIRO statement does not include these, so set them here. The profile sets the Collateral value.
             </CardDescription>
          </CardHeader>
          <CardContent className="space-y-3">
@@ -197,18 +296,7 @@ function SettingsCard({ dashboard, onSaved }: { dashboard: DegiroDashboard, onSa
                   />
                </div>
             )}
-            <div className="grid gap-1.5">
-               <Label htmlFor="degiro-portfolio-risk">Portfolio risk, % of portfolio value</Label>
-               <PercentInput
-                  key={dashboard.portfolioRiskPct}
-                  id="degiro-portfolio-risk"
-                  label="Portfolio risk, in percent of portfolio value"
-                  value={dashboard.portfolioRiskPct}
-                  placeholder="not set"
-                  max={1000}
-                  onSave={portfolioRiskPct => save({ portfolioRiskPct })}
-               />
-            </div>
+            <PortfolioRiskFields value={dashboard.portfolioRiskPct} onSave={pct => save({ portfolioRiskPct: pct })} />
             {error && <p className="text-sm text-destructive">{error}</p>}
          </CardContent>
       </Card>

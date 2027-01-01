@@ -25,7 +25,7 @@ The levels come from [Saxo's Lombard loan page](https://www.home.saxo/en-ch/acco
 DEGIRO makes a margin call when either of two tests fails, and the gauge shows the share of the loan each allows, whichever is higher. The loan is the negative cash balance in the statement.
 
 - **Credit test**: the loan against the collateral value, the share of each position's value DEGIRO lends against.
-- **Margin test**: the loan against the value of the positions less DEGIRO's portfolio risk. DEGIRO computes the risk from product categories, sectors and currencies the statement does not carry, so copy it from DEGIRO's Available to trade as Portfolio Risk divided by Value of portfolio, in the Margin settings card. Without it, the gauge shows the credit test alone.
+- **Margin test**: the loan against the value of the positions less DEGIRO's portfolio risk. DEGIRO computes the risk from product categories, sectors and currencies the statement does not carry, so paste the "Value of portfolio" and "Portfolio Risk" amounts from DEGIRO's Available to trade in the Margin settings card, which saves the risk as a percentage of the value. Without it, the gauge shows the credit test alone.
 
 The collateral value uses each position's credit percentage, which depends on the account profile you choose in the Margin settings card:
 
